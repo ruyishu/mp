@@ -1,0 +1,215 @@
+{
+  "n_total_questions": 80,
+  "perturbations": {
+    "plus_black": {
+      "n_mixed": 39,
+      "mixed_w_changed_but_adv_same_frac": 0.0,
+      "strata_mae": {
+        "mixed_only": {
+          "n": 39,
+          "means": {
+            "v4_mars_uniform": 0.1777,
+            "v4_coop_mars": 0.16253,
+            "v43_budget_matched_uniform": 0.15228,
+            "v43_mono_reward_gate": 0.0971,
+            "v43_solo_mars": 0.05323,
+            "v43_coop_mars": 0.07033,
+            "v43_exact_shapley": 0.07286
+          }
+        },
+        "all_questions": {
+          "n": 80,
+          "means": {
+            "v4_mars_uniform": 0.19613,
+            "v4_coop_mars": 0.12798,
+            "v43_budget_matched_uniform": 0.15473,
+            "v43_mono_reward_gate": 0.11629,
+            "v43_solo_mars": 0.05403,
+            "v43_coop_mars": 0.06098,
+            "v43_exact_shapley": 0.06157
+          }
+        },
+        "mixed_mono_all_equal": {
+          "n": 4,
+          "means": {
+            "v4_mars_uniform": 0.12907,
+            "v4_coop_mars": 0.12907,
+            "v43_budget_matched_uniform": 0.06845,
+            "v43_mono_reward_gate": 0.12907,
+            "v43_solo_mars": 0.10821,
+            "v43_coop_mars": 0.06845,
+            "v43_exact_shapley": 0.08177
+          }
+        },
+        "mixed_coop_solo_disagree": {
+          "n": 20,
+          "means": {
+            "v4_mars_uniform": 0.16002,
+            "v4_coop_mars": 0.1944,
+            "v43_budget_matched_uniform": 0.13271,
+            "v43_mono_reward_gate": 0.10499,
+            "v43_solo_mars": 0.05751,
+            "v43_coop_mars": 0.08714,
+            "v43_exact_shapley": 0.09273
+          }
+        }
+      },
+      "mixed_mean_adv_multi": {
+        "v4_mars_uniform": 0.0816,
+        "v4_coop_mars": -0.1649,
+        "v43_budget_matched_uniform": 0.0481,
+        "v43_mono_reward_gate": -0.1299,
+        "v43_solo_mars": -0.0607,
+        "v43_coop_mars": -0.0622,
+        "v43_exact_shapley": -0.0646
+      },
+      "mixed_paired_cis": {
+        "uniform_minus_v43_coop": {
+          "n": 39,
+          "mean": 0.10737,
+          "ci_low": 0.06778,
+          "ci_high": 0.14744,
+          "win_rate": 0.8889,
+          "sign_p": 0.0
+        },
+        "v42_w4_minus_v43_coop": {
+          "n": 39,
+          "mean": 0.0922,
+          "ci_low": 0.06701,
+          "ci_high": 0.11741,
+          "win_rate": 0.9444,
+          "sign_p": 0.0
+        },
+        "budget_unif_minus_v43_coop": {
+          "n": 39,
+          "mean": 0.08195,
+          "ci_low": 0.05264,
+          "ci_high": 0.11162,
+          "win_rate": 0.7647,
+          "sign_p": 0.00294
+        },
+        "mono_gate_minus_v43_coop": {
+          "n": 39,
+          "mean": 0.02676,
+          "ci_low": -0.00858,
+          "ci_high": 0.06406,
+          "win_rate": 0.4722,
+          "sign_p": 0.86794
+        },
+        "v43_solo_minus_v43_coop": {
+          "n": 39,
+          "mean": -0.0171,
+          "ci_low": -0.03146,
+          "ci_high": -0.00172,
+          "win_rate": 0.1429,
+          "sign_p": 2e-05
+        }
+      }
+    },
+    "plus_decoy": {
+      "n_mixed": 39,
+      "mixed_w_changed_but_adv_same_frac": 0.0,
+      "strata_mae": {
+        "mixed_only": {
+          "n": 39,
+          "means": {
+            "v4_mars_uniform": 0.15506,
+            "v4_coop_mars": 0.17407,
+            "v43_budget_matched_uniform": 0.14824,
+            "v43_mono_reward_gate": 0.10212,
+            "v43_solo_mars": 0.08525,
+            "v43_coop_mars": 0.08323,
+            "v43_exact_shapley": 0.09091
+          }
+        },
+        "all_questions": {
+          "n": 80,
+          "means": {
+            "v4_mars_uniform": 0.18138,
+            "v4_coop_mars": 0.14096,
+            "v43_budget_matched_uniform": 0.14985,
+            "v43_mono_reward_gate": 0.1205,
+            "v43_solo_mars": 0.07763,
+            "v43_coop_mars": 0.07119,
+            "v43_exact_shapley": 0.07382
+          }
+        },
+        "mixed_mono_all_equal": {
+          "n": 3,
+          "means": {
+            "v4_mars_uniform": 0.10404,
+            "v4_coop_mars": 0.10404,
+            "v43_budget_matched_uniform": 0.03461,
+            "v43_mono_reward_gate": 0.10404,
+            "v43_solo_mars": 0.04079,
+            "v43_coop_mars": 0.03461,
+            "v43_exact_shapley": 0.03664
+          }
+        },
+        "mixed_coop_solo_disagree": {
+          "n": 17,
+          "means": {
+            "v4_mars_uniform": 0.12832,
+            "v4_coop_mars": 0.18374,
+            "v43_budget_matched_uniform": 0.14681,
+            "v43_mono_reward_gate": 0.13982,
+            "v43_solo_mars": 0.11052,
+            "v43_coop_mars": 0.10674,
+            "v43_exact_shapley": 0.11205
+          }
+        }
+      },
+      "mixed_mean_adv_multi": {
+        "v4_mars_uniform": 0.0734,
+        "v4_coop_mars": -0.1832,
+        "v43_budget_matched_uniform": 0.0421,
+        "v43_mono_reward_gate": -0.1454,
+        "v43_solo_mars": -0.0945,
+        "v43_coop_mars": -0.0799,
+        "v43_exact_shapley": -0.0799
+      },
+      "mixed_paired_cis": {
+        "uniform_minus_v43_coop": {
+          "n": 39,
+          "mean": 0.07183,
+          "ci_low": 0.02544,
+          "ci_high": 0.11612,
+          "win_rate": 0.7632,
+          "sign_p": 0.00166
+        },
+        "v42_w4_minus_v43_coop": {
+          "n": 39,
+          "mean": 0.09084,
+          "ci_low": 0.06656,
+          "ci_high": 0.11527,
+          "win_rate": 0.9211,
+          "sign_p": 0.0
+        },
+        "budget_unif_minus_v43_coop": {
+          "n": 39,
+          "mean": 0.065,
+          "ci_low": 0.03337,
+          "ci_high": 0.09636,
+          "win_rate": 0.7778,
+          "sign_p": 0.00119
+        },
+        "mono_gate_minus_v43_coop": {
+          "n": 39,
+          "mean": 0.01889,
+          "ci_low": -0.0091,
+          "ci_high": 0.04704,
+          "win_rate": 0.5789,
+          "sign_p": 0.41769
+        },
+        "v43_solo_minus_v43_coop": {
+          "n": 39,
+          "mean": 0.00201,
+          "ci_low": -0.01096,
+          "ci_high": 0.01776,
+          "win_rate": 0.4865,
+          "sign_p": 1.0
+        }
+      }
+    }
+  }
+}

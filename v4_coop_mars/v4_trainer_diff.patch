@@ -1,0 +1,209 @@
+--- a/verl/trainer/ppo/evidential_anchor.py
++++ b/verl/trainer/ppo/evidential_anchor.py
+@@ -5,7 +5,7 @@
+   - 'none'       : Vanilla GRPO / DAPO (w_v = 0)
+   - 'mean'       : MARS equal-weight arithmetic mean (w_v = 1)
+   - 'max'        : Hard max mono-source anchor
+-  - 'asterism'   : Max mono-source anchor + trajectory log-prob ratio reweighting
++  - 'asterism'   : Legacy sequence-level approximation ONLY (NOT original token-level CICA)
+   - 'evidential' : Legacy v2 symmetric Subjective Logic
+   - 'mvc'        : v3 MVC-Anchor Only (Incomplete-View Mask x Intra-View Cluster Compactness)
+   - 'mvc_nocal'  : v3 ablation without chance floor subtraction
+@@ -401,6 +401,21 @@
+     norm_adv_by_std_in_grpo: bool = True,
+     multi_seq_logprobs: torch.Tensor | None = None,
+ ) -> tuple[torch.Tensor, torch.Tensor]:
++    # V4_COOP_MARS_DISPATCH: isolated routing with strict UID & weight verification
++    if isinstance(mono_info, dict):
++        _sample_vals = [v for k, v in mono_info.items() if isinstance(v, dict) and str(v.get("mode", "")).startswith("v4_")]
++        if _sample_vals:
++            from verl.trainer.ppo.coop_mars_anchor import compute_coop_mars_batch_advantage
++
++            return compute_coop_mars_batch_advantage(
++                token_level_rewards=token_level_rewards,
++                response_mask=response_mask,
++                index=index,
++                mono_info=mono_info,
++                epsilon=epsilon,
++                norm_adv_by_std_in_grpo=norm_adv_by_std_in_grpo,
++            )
++
+     scores = token_level_rewards.sum(dim=-1)
+     device = scores.device
+     bsz = scores.shape[0]
+
+--- a/recipe/dapo/dapo_ray_trainer.py
++++ b/recipe/dapo/dapo_ray_trainer.py
+@@ -183,6 +183,17 @@
+                                 _k_keep = min(len(src_imgs), 2 if _is_pair_eq else 1)
+                                 new_multimodal_data.append({"image": [chosen_img] * _k_keep})
+                                 new_raw_prompt_ids.append(_trim_vision_placeholders(_cur_mono_rids[sub_index], _k_keep))
++                            elif str(anchor_mode).startswith("v4_") and str(self.config.algorithm.get("v4_mono_mask_mode", "neutral_slot")) == "neutral_slot":
++                                from verl.trainer.ppo.subset_prob_scorer import make_neutral_canvas
++
++                                if len(src_imgs) != num_image:
++                                    raise ValueError(f"[v4 mono probe] Image count mismatch: len(src_imgs)={len(src_imgs)} != data.num_image={num_image}")
++                                _slot_imgs = [
++                                    src_imgs[_si] if _si == view_idx else make_neutral_canvas(src_imgs[_si], "mean_gray")
++                                    for _si in range(len(src_imgs))
++                                ]
++                                new_multimodal_data.append({"image": _slot_imgs})
++                                new_raw_prompt_ids.append(_cur_mono_rids[sub_index])
+                             else:
+                                 new_multimodal_data.append({"image": [chosen_img for _ in range(len(src_imgs))]})
+                                 new_raw_prompt_ids.append(_cur_mono_rids[sub_index])
+@@ -230,7 +241,14 @@
+                         for p_i in range(n_prompts_cur):
+                             u_id = new_batch.non_tensor_batch["uid"][p_i]
+                             base_off = p_i * total_rep
+-                            if anchor_mode in ("mean", "max", "asterism"):
++                            if anchor_mode in ("v4_mars_uniform", "v4_solo_mars", "v4_solo_mars_shuffled", "v4_coop_mars", "v4_coop_mars_shuffled"):
++                                v_scores = mono_score_raw[base_off : base_off + num_image].detach().float().cpu().tolist()
++                                mono_score_dict[u_id] = {
++                                    "mode": anchor_mode,
++                                    "mono_scores": v_scores,
++                                    "weights": ([1.0] * num_image if anchor_mode == "v4_mars_uniform" else None),
++                                }
++                            elif anchor_mode in ("mean", "max", "asterism"):
+                                 v_scores = mono_score_raw[base_off : base_off + num_image]
+                                 v_lps = seq_lps[base_off : base_off + num_image]
+                                 best_vi = int(torch.argmax(v_scores).item())
+@@ -509,7 +527,19 @@
+                         for prompt_uid, metric_vals in prompt_uid2metric_vals.items():
+                             prompt_uid2metric_std[prompt_uid] = np.std(metric_vals)
+ 
+-                        if anchor_mode in ("none", "mvc", "mvc_nocal", "mvc_corl"):
++                        _v4_modes = ("v4_mars_uniform", "v4_solo_mars", "v4_solo_mars_shuffled", "v4_coop_mars", "v4_coop_mars_shuffled")
++                        if anchor_mode in _v4_modes:
++                            _filt_zero = bool(self.config.algorithm.get("filter_zero_multi_std", True))
++                            if _filt_zero:
++                                kept_prompt_uids = [
++                                    uid for uid, std in prompt_uid2metric_std.items()
++                                    if std > 1e-6 or len(prompt_uid2metric_vals[uid]) == 1
++                                ]
++                                if not kept_prompt_uids:
++                                    kept_prompt_uids = list(prompt_uid2metric_std.keys())[:1]
++                            else:
++                                kept_prompt_uids = list(prompt_uid2metric_std.keys())
++                        elif anchor_mode in ("none", "mvc", "mvc_nocal", "mvc_corl"):
+                             # Strictly filter out 0/8 all-wrong & 8/8 all-right zero-variance groups (identical to Vanilla & PAPO)
+                             # so batches never suffer all-negative unlearning drift (pg_loss = +0.42 -> ~0.00).
+                             kept_prompt_uids = [
+@@ -592,6 +622,82 @@
+                             values = self.critic_wg.compute_values(batch)
+                             batch = batch.union(values)
+ 
++                    if anchor_mode in ("v4_mars_uniform", "v4_solo_mars", "v4_solo_mars_shuffled", "v4_coop_mars", "v4_coop_mars_shuffled"):
++                        if not isinstance(mono_score, dict):
++                            raise RuntimeError(f"[v4] Expected dict mono_score for mode={anchor_mode}, got {type(mono_score)}")
++                        _seen_u = {}
++                        _uniq_idxs = []
++                        _uniq_uids = []
++                        for _bi, _bu in enumerate(batch.non_tensor_batch["uid"]):
++                            if _bu not in _seen_u:
++                                _seen_u[_bu] = True
++                                _uniq_idxs.append(_bi)
++                                _uniq_uids.append(_bu)
++                            if _bu not in mono_score:
++                                raise RuntimeError(f"[v4] Kept batch UID {_bu!r} missing from mono_score_dict!")
++
++                        if anchor_mode in ("v4_solo_mars", "v4_solo_mars_shuffled", "v4_coop_mars", "v4_coop_mars_shuffled"):
++                            with marked_timer("v4_subset_score", timing_raw, "purple"):
++                                from verl.trainer.ppo.coop_mars_anchor import compute_anchor_weights, compute_solo_and_removal
++                                from verl.trainer.ppo.subset_prob_scorer import score_verl_subsets_chunked
++
++                                _uniq_batch = batch[_uniq_idxs]
++                                _p_len = _uniq_batch.batch["prompts"].shape[1]
++                                _uniq_p_batch = deepcopy(_uniq_batch)
++                                _uniq_p_batch.batch["input_ids"] = _uniq_batch.batch["prompts"]
++                                _uniq_p_batch.batch["attention_mask"] = _uniq_batch.batch["attention_mask"][:, :_p_len]
++                                if _uniq_batch.batch["position_ids"].ndim == 3:
++                                    _uniq_p_batch.batch["position_ids"] = _uniq_batch.batch["position_ids"][:, :, :_p_len]
++                                else:
++                                    _uniq_p_batch.batch["position_ids"] = _uniq_batch.batch["position_ids"][:, :_p_len]
++
++                                _n_img_v4 = int(self.config.data.num_image)
++                                _dp_ws = max(1, int(self.config.trainer.n_gpus_per_node) * int(self.config.trainer.nnodes))
++                                _v4_utils = score_verl_subsets_chunked(
++                                    actor_rollout_wg=self.actor_rollout_wg,
++                                    prompt_batch=_uniq_p_batch,
++                                    tokenizer=self.tokenizer,
++                                    num_views=_n_img_v4,
++                                    subset_mode=anchor_mode,
++                                    dp_world_size=_dp_ws,
++                                    chunk_prompts=4,
++                                )
++                                for _ui, _uid in enumerate(_uniq_uids):
++                                    _u_sub = _v4_utils[_ui]
++                                    if anchor_mode in ("v4_solo_mars", "v4_solo_mars_shuffled"):
++                                        _u_emp = float(_u_sub[0])
++                                        _d_solo = [float(_u_sub[1 << _vi]) - _u_emp for _vi in range(_n_img_v4)]
++                                        _d_rem = [0.0] * _n_img_v4
++                                    else:
++                                        _d_solo, _d_rem = compute_solo_and_removal(_u_sub, _n_img_v4)
++                                    _shuf_seed = int(self.global_steps * 100003 + _ui * 997 + 42)
++                                    _winfo = compute_anchor_weights(
++                                        delta_solo=_d_solo,
++                                        delta_rem=_d_rem,
++                                        mode=anchor_mode,
++                                        tau_harm=float(self.config.algorithm.get("v4_tau_harm", 0.02)),
++                                        solo_mix=float(self.config.algorithm.get("v4_solo_mix", 0.5)),
++                                        shuffle_seed=_shuf_seed,
++                                    )
++                                    mono_score[_uid]["weights"] = _winfo["weights"]
++                                    mono_score[_uid]["alpha"] = _winfo["alpha"]
++                                    mono_score[_uid]["delta_solo"] = _winfo["delta_solo"]
++                                    mono_score[_uid]["delta_rem"] = _winfo["delta_rem"]
++                                    mono_score[_uid]["fallback_uniform"] = _winfo["fallback_uniform"]
++                                    ema_step_stats.setdefault("v4_delta_solo", []).extend(_winfo["delta_solo"])
++                                    ema_step_stats.setdefault("v4_delta_rem", []).extend(_winfo["delta_rem"])
++                                    ema_step_stats.setdefault("v4_weight_ent", []).append(_winfo["weight_entropy"])
++                                    ema_step_stats.setdefault("v4_fallback_uniform", []).append(1.0 if _winfo["fallback_uniform"] else 0.0)
++                                    ema_step_stats.setdefault("v4_neg_rem_frac", []).append(
++                                        float(_winfo["neg_rem_count"]) / float(max(1, _n_img_v4))
++                                    )
++                                del _uniq_p_batch, _uniq_batch
++
++                        # Final strict check: zero None weights allowed in batch
++                        for _uid in _uniq_uids:
++                            if mono_score[_uid].get("weights") is None:
++                                raise RuntimeError(f"[v4] Weights still None after subset scoring for UID={_uid!r}")
++
+                     with marked_timer("adv", timing_raw, "brown"):
+                         # compute advantages, executed on the driver process
+                         norm_adv_by_std_in_grpo = self.config.algorithm.get("norm_adv_by_std_in_grpo", True)
+@@ -612,6 +718,24 @@
+                             num_repeat=self.config.actor_rollout_ref.rollout.n,
+                             norm_adv_by_std_in_grpo=norm_adv_by_std_in_grpo,
+                         )
++                        _dbg_p = os.environ.get("V4_DEBUG_DUMP_PATH", "").strip()
++                        if _dbg_p and self.global_steps <= 1 and str(anchor_mode).startswith("v4_"):
++                            import json as _js_dbg
++                            _dump_uids = {}
++                            _b_scores = batch.batch["token_level_rewards"].sum(dim=-1).detach().float().cpu().tolist()
++                            _b_advs = batch.batch["advantages"][:, 0].detach().float().cpu().tolist()
++                            for _ri, _ru in enumerate(batch.non_tensor_batch["uid"]):
++                                _d_ent = _dump_uids.setdefault(str(_ru), {
++                                    "mode": anchor_mode,
++                                    "multi_rewards": [],
++                                    "advantages": [],
++                                    "anchor_info": mono_score.get(_ru, {}),
++                                })
++                                _d_ent["multi_rewards"].append(round(float(_b_scores[_ri]), 5))
++                                _d_ent["advantages"].append(round(float(_b_advs[_ri]), 6))
++                            with open(_dbg_p, "w", encoding="utf-8") as _dfp:
++                                _js_dbg.dump({"step": int(self.global_steps), "anchor_mode": anchor_mode, "uids": _dump_uids}, _dfp, indent=2)
++
+ 
+                     # update critic
+                     if self.use_critic:
+@@ -621,7 +745,7 @@
+                         metrics.update(critic_output_metrics)
+ 
+                     # Attach IMVC-BiCo (Bidirectional Push V- / Pull Clean) & Ablation masks before actor update
+-                    _mvc_c_mode = os.environ.get("MVC_CONTRAST_MODE", "").strip()
++                    _mvc_c_mode = "" if str(anchor_mode).startswith("v4_") else os.environ.get("MVC_CONTRAST_MODE", "").strip()
+                     if _mvc_c_mode and (_mvc_c_mode in ("blacken_all", "random_one") or anchor_mode in ("mvc", "mvc_nocal", "mvc_corl")):
+                         _bsz_c = batch.batch["responses"].shape[0]
+                         _c_mask = torch.zeros((_bsz_c,), dtype=torch.float32, device=batch.batch["responses"].device)
+

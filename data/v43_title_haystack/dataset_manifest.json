@@ -1,0 +1,13 @@
+{
+  "train_rows": 759,
+  "eval_splits": {
+    "dev": {
+      "n_paired_questions": 120,
+      "path": "/data/tripplanner-gps-share/qyc/ccot/project/step-level/q38/mp/data/v43_title_haystack/title_haystack_dev.json"
+    },
+    "confirm": {
+      "n_paired_questions": 107,
+      "path": "/data/tripplanner-gps-share/qyc/ccot/project/step-level/q38/mp/data/v43_title_haystack/title_haystack_confirm.json"
+    }
+  }
+}
